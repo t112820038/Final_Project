@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>S型路徑塔防 - 期末專案 MVP 模板</title>
+    <title>S型路徑塔防 - 15波進階版</title>
     <style>
         * {
             box-sizing: border-box;
@@ -17,59 +17,68 @@
             flex-direction: column;
             align-items: center;
             margin: 0;
-            padding: 20px;
+            padding: 15px;
         }
-        h1 { margin: 0 0 15px 0; font-size: 24px; }
+        h1 { margin: 0 0 10px 0; font-size: 22px; }
 
-        /* 頂部狀態與卡牌區 */
-        #top-bar {
+        /* 頂部狀態列 */
+        #status-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
             width: 800px;
             background: #313244;
             padding: 10px 20px;
-            border-radius: 8px;
-            margin-bottom: 15px;
-        }
-        .stats-box {
-            display: flex;
-            gap: 18px;
+            border-radius: 8px 8px 0 0;
+            border-bottom: 2px solid #45475a;
             font-size: 16px;
             font-weight: bold;
         }
-        .resource { color: #f9e2af; }
+        .stats-group { display: flex; gap: 20px; }
+        .gold { color: #f9e2af; }
         .life { color: #f38ba8; }
-        .timer { color: #89b4fa; }
+        .wave { color: #89b4fa; }
+        .boss-alert {
+            color: #f38ba8;
+            animation: pulse 1s infinite;
+            font-size: 15px;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
 
         /* 防禦塔卡牌列 */
         #card-deck {
             display: flex;
-            gap: 10px;
+            justify-content: center;
+            gap: 8px;
+            width: 800px;
+            background: #313244;
+            padding: 10px;
+            border-radius: 0 0 8px 8px;
+            margin-bottom: 12px;
         }
         .card {
             background: #45475a;
             border: 2px solid transparent;
             border-radius: 6px;
-            padding: 8px 10px;
+            padding: 6px 8px;
             cursor: pointer;
             text-align: center;
-            transition: 0.2s;
-            width: 115px;
+            transition: 0.15s;
+            width: 145px;
         }
         .card:hover { background: #585b70; }
         .card.selected {
             border-color: #a6e3a1;
             background: #585b70;
-            transform: translateY(-3px);
+            transform: translateY(-2px);
         }
-        .card.disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-        }
+        .card.disabled { opacity: 0.4; cursor: not-allowed; }
         .card-title { font-weight: bold; font-size: 14px; }
-        .card-cost { color: #f9e2af; font-size: 13px; margin-top: 3px; }
-        .card-desc { font-size: 11px; color: #bac2de; margin-top: 2px; }
+        .card-cost { color: #f9e2af; font-size: 13px; margin: 2px 0; }
+        .card-desc { font-size: 11px; color: #bac2de; }
 
         /* 畫布容器 */
         #game-container {
@@ -87,11 +96,11 @@
             cursor: crosshair;
         }
 
-        /* 結算與選關遮罩 */
+        /* 結算與開始遮罩 */
         #overlay {
             position: absolute;
             top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(17, 17, 27, 0.88);
+            background: rgba(17, 17, 27, 0.9);
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -99,16 +108,12 @@
             z-index: 10;
         }
         .hidden { display: none !important; }
-        #overlay h2 { font-size: 34px; margin-bottom: 10px; }
-        #overlay p { font-size: 18px; margin: 5px 0; }
-        .btn-group {
-            margin-top: 20px;
-            display: flex;
-            gap: 15px;
-        }
+        #overlay h2 { font-size: 32px; margin-bottom: 10px; }
+        #overlay p { font-size: 16px; margin: 4px 0; color: #bac2de; }
         button {
-            padding: 10px 20px;
-            font-size: 16px;
+            margin-top: 20px;
+            padding: 12px 28px;
+            font-size: 17px;
             font-weight: bold;
             border: none;
             border-radius: 6px;
@@ -118,37 +123,48 @@
             transition: 0.2s;
         }
         button:hover { background: #b4befe; }
-        .hint { margin-top: 10px; font-size: 13px; color: #a6adc8; }
+        .hint { margin-top: 8px; font-size: 12px; color: #a6adc8; }
     </style>
 </head>
 <body>
 
-    <h1>S型路徑塔防 (MVP 測試版)</h1>
+    <h1>S型路徑塔防 - 15波 Boss 進階版</h1>
 
-    <div id="top-bar">
-        <div class="stats-box">
-            <div class="resource">💰 金幣: <span id="gold-display">150</span></div>
-            <div class="life">❤️ 基地: <span id="life-display">5</span></div>
+    <div id="status-bar">
+        <div class="stats-group">
+            <div class="wave">🌊 波次: <span id="wave-display">0</span> / 15</div>
+            <div class="gold">💰 金幣: <span id="gold-display">200</span></div>
+            <div class="life">❤️ 基地: <span id="life-display">10</span></div>
             <div>💀 擊殺: <span id="kill-display">0</span></div>
-            <div class="timer">⏱️ <span id="time-display">0</span>s</div>
         </div>
+        <div id="wave-alert"></div>
+    </div>
 
-        <div id="card-deck">
-            <div class="card" data-type="archer" data-cost="50" data-range="160">
-                <div class="card-title" style="color: #a6e3a1;">箭塔 (遠程)</div>
-                <div class="card-cost">💰 50</div>
-                <div class="card-desc">射程遠 / 攻速快</div>
-            </div>
-            <div class="card" data-type="cannon" data-cost="100" data-range="120">
-                <div class="card-title" style="color: #fab387;">砲塔 (重擊)</div>
-                <div class="card-cost">💰 100</div>
-                <div class="card-desc">高傷害 / 射速慢</div>
-            </div>
-            <div class="card" data-type="mine" data-cost="80" data-range="0">
-                <div class="card-title" style="color: #89dceb;">礦場 (資源)</div>
-                <div class="card-cost">💰 80</div>
-                <div class="card-desc">定期產生金幣</div>
-            </div>
+    <div id="card-deck">
+        <div class="card" data-type="archer" data-cost="50" data-range="165">
+            <div class="card-title" style="color: #a6e3a1;">箭塔 (單體)</div>
+            <div class="card-cost">💰 50</div>
+            <div class="card-desc">射程遠 / 攻速快</div>
+        </div>
+        <div class="card" data-type="cannon" data-cost="100" data-range="135">
+            <div class="card-title" style="color: #fab387;">砲塔 (範圍)</div>
+            <div class="card-cost">💰 100</div>
+            <div class="card-desc">範圍爆炸 Splash</div>
+        </div>
+        <div class="card" data-type="ice" data-cost="85" data-range="150">
+            <div class="card-title" style="color: #74c7ec;">冰塔 (減速)</div>
+            <div class="card-cost">💰 85</div>
+            <div class="card-desc">減速 50% (2.5秒)</div>
+        </div>
+        <div class="card" data-type="poison" data-cost="120" data-range="155">
+            <div class="card-title" style="color: #94e2d5;">毒塔 (破甲)</div>
+            <div class="card-cost">💰 120</div>
+            <div class="card-desc">每秒扣 4% 最大生命</div>
+        </div>
+        <div class="card" data-type="mine" data-cost="75" data-range="0">
+            <div class="card-title" style="color: #f9e2af;">礦場 (資源)</div>
+            <div class="card-cost">💰 75</div>
+            <div class="card-desc">每 4 秒產 25 金幣</div>
         </div>
     </div>
 
@@ -156,21 +172,14 @@
         <canvas id="gameCanvas" width="800" height="500"></canvas>
         
         <div id="overlay">
-            <h2 id="overlay-title">S 型彎道塔防準備就緒</h2>
-            <p id="overlay-stats">敵人將沿著深色道路移動，請在草地蓋塔防守！</p>
-            <div class="btn-group">
-                <button onclick="game.startLevel(1)">關卡 1 (標準波次)</button>
-                <button onclick="game.startLevel(2)">關卡 2 (高速突襲)</button>
-            </div>
+            <h2 id="overlay-title">S 型彎道 15 波挑戰</h2>
+            <p id="overlay-stats">每 5 波（第 5、10、15 波）將出現強大 Boss，善用毒塔與冰塔防守！</p>
+            <button onclick="game.start()">開始防守</button>
         </div>
     </div>
     <div class="hint">操作：點選上方卡牌 → 移動到草地預覽射程 → 左鍵建造｜右鍵點擊已建的塔可拆除退回一半金幣</div>
 
 <script>
-/**
- * 1. 地圖規格與 S 型路徑點 (5 列 x 8 行，每格 100x100)
- * 0 = 空地(可建塔), 1 = S型道路(敵人行走), 2 = 已有防禦塔
- */
 const CELL_SIZE = 100;
 const BASE_MAP = [
     [1, 1, 1, 1, 1, 1, 1, 0],
@@ -180,46 +189,48 @@ const BASE_MAP = [
     [0, 1, 1, 1, 1, 1, 1, 1]
 ];
 
-// S 型轉折點座標（以網格中心點計算）
 const WAYPOINTS = [
-    { x: -30, y: 50 },  // 畫面左側起點外
-    { x: 650, y: 50 },  // 右上轉角
-    { x: 650, y: 250 }, // 右中轉角
-    { x: 150, y: 250 }, // 左中轉角
-    { x: 150, y: 450 }, // 左下轉角
-    { x: 830, y: 450 }  // 右下終點基地外
+    { x: -30, y: 50 },
+    { x: 650, y: 50 },
+    { x: 650, y: 250 },
+    { x: 150, y: 250 },
+    { x: 150, y: 450 },
+    { x: 830, y: 450 }
 ];
 
 /**
- * 2. 關卡波次設定 (JSON 陣列)
+ * 1. 自動生成 15 波敵人資料 (第 5 / 10 / 15 波含 Boss)
  */
-const LEVELS = {
-    1: [
-        { time: 1, type: 'normal' },
-        { time: 3, type: 'normal' },
-        { time: 5, type: 'normal' },
-        { time: 8, type: 'fast' },
-        { time: 10, type: 'normal' },
-        { time: 13, type: 'tank' },
-        { time: 16, type: 'fast' },
-        { time: 18, type: 'tank' },
-        { time: 20, type: 'normal' }
-    ],
-    2: [
-        { time: 1, type: 'fast' },
-        { time: 2.5, type: 'fast' },
-        { time: 4, type: 'tank' },
-        { time: 6, type: 'fast' },
-        { time: 7.5, type: 'fast' },
-        { time: 10, type: 'tank' },
-        { time: 12, type: 'tank' },
-        { time: 14, type: 'fast' },
-        { time: 15, type: 'fast' }
-    ]
-};
+function generateWaves() {
+    const waves = [];
+    for (let w = 1; w <= 15; w++) {
+        const enemies = [];
+        const baseCount = 4 + Math.floor(w * 0.8);
+
+        for (let i = 0; i < baseCount; i++) {
+            let type = 'normal';
+            if (w >= 2 && i % 3 === 1) type = 'fast';
+            if (w >= 4 && i % 4 === 2) type = 'tank';
+            enemies.push(type);
+        }
+
+        // 第 5、10、15 波壓軸登場 Boss
+        if (w === 5) enemies.push('boss1');
+        if (w === 10) enemies.push('boss2');
+        if (w === 15) enemies.push('boss3');
+
+        waves.push({
+            waveNum: w,
+            isBossWave: (w % 5 === 0),
+            enemies: enemies,
+            spawnInterval: Math.max(0.65, 1.35 - w * 0.04) // 越後期出怪越快
+        });
+    }
+    return waves;
+}
 
 /**
- * 3. 網格系統 (GridSystem)
+ * 2. 網格系統 (GridSystem)
  */
 class GridSystem {
     constructor() {
@@ -227,61 +238,68 @@ class GridSystem {
         this.cols = 8;
         this.reset();
     }
-
     reset() {
-        // 深拷貝基礎地圖
         this.grid = BASE_MAP.map(row => [...row]);
     }
-
     canBuild(row, col) {
-        if (row < 0 || row >= this.rows || col < 0 || col >= this.cols) return false;
-        return this.grid[row][col] === 0;
+        return row >= 0 && row < this.rows && col >= 0 && col < this.cols && this.grid[row][col] === 0;
     }
-
-    occupy(row, col) {
-        this.grid[row][col] = 2;
-    }
-
-    clear(row, col) {
-        if (this.grid[row][col] === 2) {
-            this.grid[row][col] = 0;
-        }
-    }
+    occupy(row, col) { this.grid[row][col] = 2; }
+    clear(row, col) { if (this.grid[row][col] === 2) this.grid[row][col] = 0; }
 
     draw(ctx) {
         for (let r = 0; r < this.rows; r++) {
             for (let c = 0; c < this.cols; c++) {
-                const cell = this.grid[r][c];
-                if (cell === 1) {
-                    // S 型道路色塊
-                    ctx.fillStyle = '#45475a';
-                } else {
-                    // 草地交錯色塊
-                    ctx.fillStyle = (r + c) % 2 === 0 ? '#2b3a33' : '#26332d';
-                }
+                ctx.fillStyle = this.grid[r][c] === 1
+                    ? '#45475a'
+                    : ((r + c) % 2 === 0 ? '#2b3a33' : '#26332d');
                 ctx.fillRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-
                 ctx.strokeStyle = 'rgba(255,255,255,0.06)';
                 ctx.strokeRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
             }
         }
-
-        // 畫出路徑虛線方向引導
+        // 路徑方向虛線
         ctx.save();
-        ctx.strokeStyle = 'rgba(249, 226, 175, 0.25)';
+        ctx.strokeStyle = 'rgba(249, 226, 175, 0.22)';
         ctx.lineWidth = 4;
         ctx.setLineDash([12, 10]);
         ctx.beginPath();
-        WAYPOINTS.forEach((pt, idx) => {
-            if (idx === 0) ctx.moveTo(pt.x, pt.y);
-            else ctx.lineTo(pt.x, pt.y);
-        });
+        WAYPOINTS.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
         ctx.stroke();
         ctx.restore();
 
-        // 終點基地標示
-        ctx.fillStyle = 'rgba(243, 139, 168, 0.45)';
-        ctx.fillRect(780, 400, 20, 100);
+        // 終點基地
+        ctx.fillStyle = 'rgba(243, 139, 168, 0.5)';
+        ctx.fillRect(782, 400, 18, 100);
+    }
+}
+
+/**
+ * 3. 爆炸特效類別 (Explosion)
+ */
+class Explosion {
+    constructor(x, y, maxRadius, color = '#fab387') {
+        this.x = x;
+        this.y = y;
+        this.radius = 5;
+        this.maxRadius = maxRadius;
+        this.alpha = 0.8;
+        this.color = color;
+        this.active = true;
+    }
+    update(dt) {
+        this.radius += (this.maxRadius - this.radius) * 12 * dt + 2;
+        this.alpha -= 3.2 * dt;
+        if (this.alpha <= 0) this.active = false;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.alpha);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
     }
 }
 
@@ -298,22 +316,14 @@ class Tower {
         this.y = row * CELL_SIZE + CELL_SIZE / 2;
         this.cooldown = 0;
 
-        if (type === 'archer') {
-            this.range = 160;
-            this.fireRate = 0.65; // 秒/發
-            this.damage = 20;
-            this.color = '#a6e3a1';
-        } else if (type === 'cannon') {
-            this.range = 120;
-            this.fireRate = 1.6;
-            this.damage = 65;
-            this.color = '#fab387';
-        } else if (type === 'mine') {
-            this.range = 0;
-            this.fireRate = 4.0; // 每 4 秒產出金幣
-            this.damage = 0;
-            this.color = '#89dceb';
-        }
+        const configs = {
+            archer: { range: 165, fireRate: 0.6,  damage: 22, color: '#a6e3a1', splash: 0 },
+            cannon: { range: 135, fireRate: 1.5,  damage: 45, color: '#fab387', splash: 85 },
+            ice:    { range: 150, fireRate: 1.0,  damage: 14, color: '#74c7ec', splash: 0 },
+            poison: { range: 155, fireRate: 1.1,  damage: 12, color: '#94e2d5', splash: 0 },
+            mine:   { range: 0,   fireRate: 4.0,  damage: 0,  color: '#f9e2af', splash: 0 }
+        };
+        Object.assign(this, configs[type]);
     }
 
     update(dt, game) {
@@ -321,12 +331,12 @@ class Tower {
         if (this.cooldown > 0) return;
 
         if (this.type === 'mine') {
-            game.gold += 20;
+            game.gold += 25;
             this.cooldown = this.fireRate;
             return;
         }
 
-        // 尋找射程內距離最近的敵人（或最靠前的敵人）
+        // 鎖定射程內走得最遠的敵人
         let target = null;
         let maxProgress = -1;
         for (let enemy of game.enemies) {
@@ -338,121 +348,211 @@ class Tower {
         }
 
         if (target) {
-            game.bullets.push(new Bullet(this.x, this.y, target, this.damage, this.type));
+            game.bullets.push(new Bullet(this.x, this.y, target, this));
             this.cooldown = this.fireRate;
         }
     }
 
     draw(ctx) {
         // 底座
-        ctx.fillStyle = '#1e1e2e';
+        ctx.fillStyle = '#181825';
         ctx.beginPath();
         ctx.arc(this.x, this.y, 32, 0, Math.PI * 2);
         ctx.fill();
 
-        // 塔身主體（色塊）
+        // 依據塔種繪製不同幾何形狀方便辨識
         ctx.fillStyle = this.color;
         if (this.type === 'cannon') {
-            ctx.fillRect(this.x - 22, this.y - 22, 44, 44);
+            ctx.fillRect(this.x - 21, this.y - 21, 42, 42);
+        } else if (this.type === 'ice') {
+            // 菱形冰塔
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y - 26);
+            ctx.lineTo(this.x + 26, this.y);
+            ctx.lineTo(this.x, this.y + 26);
+            ctx.lineTo(this.x - 26, this.y);
+            ctx.closePath();
+            ctx.fill();
+        } else if (this.type === 'poison') {
+            // 三角形毒塔
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y - 26);
+            ctx.lineTo(this.x + 24, this.y + 20);
+            ctx.lineTo(this.x - 24, this.y + 20);
+            ctx.closePath();
+            ctx.fill();
         } else {
             ctx.beginPath();
-            ctx.arc(this.x, this.y, 24, 0, Math.PI * 2);
+            ctx.arc(this.x, this.y, 23, 0, Math.PI * 2);
             ctx.fill();
         }
     }
 }
 
 /**
- * 5. 敵人類別 (Enemy) - 沿著 WAYPOINTS 轉彎
+ * 5. 敵人類別 (Enemy) - 支援減速、百分比毒傷與 Boss 等級
  */
 class Enemy {
-    constructor(type) {
+    constructor(type, waveNum) {
         this.type = type;
         this.x = WAYPOINTS[0].x;
         this.y = WAYPOINTS[0].y;
-        this.waypointIndex = 1; // 下一個目標轉折點索引
-        this.progress = 0;      // 用於判斷誰走得最遠
+        this.waypointIndex = 1;
+        this.progress = 0;
+        this.isBoss = type.startsWith('boss');
+
+        // 狀態異常計時器
+        this.slowTimer = 0;
+        this.poisonTimer = 0;
+        this.poisonTick = 0;
+
+        // 隨波數微幅成長的一般敵人血量倍率
+        const scale = 1 + (waveNum - 1) * 0.16;
 
         if (type === 'normal') {
-            this.hp = 100;
-            this.maxHp = 100;
-            this.speed = 70;
-            this.reward = 15;
+            this.maxHp = Math.round(90 * scale);
+            this.baseSpeed = 72;
+            this.reward = 14;
             this.color = '#f38ba8';
-            this.radius = 16;
+            this.radius = 15;
+            this.baseDamage = 1;
         } else if (type === 'fast') {
-            this.hp = 65;
-            this.maxHp = 65;
-            this.speed = 120;
-            this.reward = 20;
+            this.maxHp = Math.round(60 * scale);
+            this.baseSpeed = 122;
+            this.reward = 18;
             this.color = '#cba6f7';
-            this.radius = 13;
+            this.radius = 12;
+            this.baseDamage = 1;
         } else if (type === 'tank') {
-            this.hp = 260;
-            this.maxHp = 260;
-            this.speed = 45;
-            this.reward = 35;
-            this.color = '#f5c2e7';
-            this.radius = 22;
+            this.maxHp = Math.round(240 * scale);
+            this.baseSpeed = 46;
+            this.reward = 28;
+            this.color = '#eba0ac';
+            this.radius = 21;
+            this.baseDamage = 1;
+        } else if (type === 'boss1') {
+            this.maxHp = 1100;
+            this.baseSpeed = 42;
+            this.reward = 120;
+            this.color = '#ff5555';
+            this.radius = 27;
+            this.baseDamage = 3;
+        } else if (type === 'boss2') {
+            this.maxHp = 2800;
+            this.baseSpeed = 46;
+            this.reward = 200;
+            this.color = '#b48ead';
+            this.radius = 30;
+            this.baseDamage = 4;
+        } else if (type === 'boss3') {
+            this.maxHp = 5500;
+            this.baseSpeed = 40;
+            this.reward = 300;
+            this.color = '#e64553';
+            this.radius = 34;
+            this.baseDamage = 5;
         }
+        this.hp = this.maxHp;
     }
 
     update(dt) {
+        // 1. 處理減速狀態
+        let speed = this.baseSpeed;
+        if (this.slowTimer > 0) {
+            this.slowTimer -= dt;
+            speed *= 0.5; // 減速 50%
+        }
+
+        // 2. 處理毒傷狀態 (每秒扣除最大生命值的 4%)
+        if (this.poisonTimer > 0) {
+            this.poisonTimer -= dt;
+            this.poisonTick += dt;
+            if (this.poisonTick >= 1.0) {
+                this.hp -= this.maxHp * 0.04;
+                this.poisonTick -= 1.0;
+            }
+        }
+
+        // 3. 沿著 S 型轉折點移動
         const target = WAYPOINTS[this.waypointIndex];
         const dx = target.x - this.x;
         const dy = target.y - this.y;
         const dist = Math.hypot(dx, dy);
-        const moveStep = this.speed * dt;
+        const step = speed * dt;
 
-        if (dist <= moveStep) {
-            // 抵達轉折點，切換至下一個點
+        if (dist <= step) {
             this.x = target.x;
             this.y = target.y;
             this.waypointIndex++;
             this.progress += dist;
         } else {
-            this.x += (dx / dist) * moveStep;
-            this.y += (dy / dist) * moveStep;
-            this.progress += moveStep;
+            this.x += (dx / dist) * step;
+            this.y += (dy / dist) * step;
+            this.progress += step;
         }
 
-        // 回傳是否已經走到終點
         return this.waypointIndex >= WAYPOINTS.length;
     }
 
     draw(ctx) {
+        // Boss 外光環
+        if (this.isBoss) {
+            ctx.strokeStyle = '#f9e2af';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // 本體
         ctx.fillStyle = this.color;
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
         ctx.fill();
 
+        // 狀態異常外框提示
+        if (this.slowTimer > 0) {
+            ctx.strokeStyle = '#74c7ec';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+        if (this.poisonTimer > 0) {
+            ctx.strokeStyle = '#94e2d5';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 2, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
         // 血條
-        const barW = 36;
+        const barW = this.isBoss ? 64 : 36;
+        const barH = this.isBoss ? 7 : 5;
         const ratio = Math.max(0, this.hp / this.maxHp);
         ctx.fillStyle = '#11111b';
-        ctx.fillRect(this.x - barW / 2, this.y - this.radius - 10, barW, 5);
-        ctx.fillStyle = '#a6e3a1';
-        ctx.fillRect(this.x - barW / 2, this.y - this.radius - 10, barW * ratio, 5);
+        ctx.fillRect(this.x - barW / 2, this.y - this.radius - 12, barW, barH);
+        ctx.fillStyle = this.isBoss ? '#f38ba8' : '#a6e3a1';
+        ctx.fillRect(this.x - barW / 2, this.y - this.radius - 12, barW * ratio, barH);
     }
 }
 
 /**
- * 6. 追蹤子彈類別 (Bullet)
+ * 6. 子彈類別 (Bullet)
  */
 class Bullet {
-    constructor(x, y, target, damage, towerType) {
+    constructor(x, y, target, tower) {
         this.x = x;
         this.y = y;
         this.target = target;
-        this.damage = damage;
-        this.speed = towerType === 'cannon' ? 280 : 420;
-        this.radius = towerType === 'cannon' ? 8 : 5;
-        this.color = towerType === 'cannon' ? '#fab387' : '#f9e2af';
+        this.type = tower.type;
+        this.damage = tower.damage;
+        this.splash = tower.splash;
+        this.speed = this.type === 'cannon' ? 270 : 440;
+        this.radius = this.type === 'cannon' ? 8 : 5;
+        this.color = tower.color;
         this.active = true;
     }
 
-    update(dt) {
-        // 如果目標已經死掉或消失，子彈自動銷毀
+    update(dt, game) {
         if (!this.target || this.target.hp <= 0) {
             this.active = false;
             return;
@@ -463,11 +563,30 @@ class Bullet {
         const dist = Math.hypot(dx, dy);
 
         if (dist <= this.speed * dt + this.target.radius) {
-            this.target.hp -= this.damage;
+            this.onHit(game);
             this.active = false;
         } else {
             this.x += (dx / dist) * this.speed * dt;
             this.y += (dy / dist) * this.speed * dt;
+        }
+    }
+
+    onHit(game) {
+        if (this.type === 'cannon') {
+            // 範圍爆炸傷害
+            game.explosions.push(new Explosion(this.x, this.y, this.splash, '#fab387'));
+            for (let e of game.enemies) {
+                if (Math.hypot(e.x - this.x, e.y - this.y) <= this.splash) {
+                    e.hp -= this.damage;
+                }
+            }
+        } else {
+            this.target.hp -= this.damage;
+            if (this.type === 'ice') {
+                this.target.slowTimer = 2.5; // 減速 2.5 秒
+            } else if (this.type === 'poison') {
+                this.target.poisonTimer = 4.0; // 中毒 4 秒，每秒扣 4% 最大生命
+            }
         }
     }
 
@@ -495,15 +614,21 @@ class Game {
         this.gridSystem.draw(this.ctx);
     }
 
-    startLevel(levelNum) {
-        this.waveQueue = JSON.parse(JSON.stringify(LEVELS[levelNum]));
+    start() {
+        this.waves = generateWaves();
+        this.currentWaveIndex = -1;
+        this.currentWaveQueue = [];
+        this.waveDelayTimer = 1.5; // 第一波開始前的準備秒數
+        this.spawnTimer = 0;
+
         this.gridSystem.reset();
         this.towers = [];
         this.enemies = [];
         this.bullets = [];
+        this.explosions = [];
 
-        this.gold = 150;
-        this.lives = 5;
+        this.gold = 200;
+        this.lives = 10;
         this.kills = 0;
         this.elapsedTime = 0;
         this.passiveGoldTimer = 0;
@@ -515,7 +640,6 @@ class Game {
     }
 
     bindEvents() {
-        // 選擇卡牌
         const cards = document.querySelectorAll('.card');
         cards.forEach(card => {
             card.addEventListener('click', () => {
@@ -533,20 +657,18 @@ class Game {
             });
         });
 
-        // 滑鼠移動預覽網格與射程
         this.canvas.addEventListener('mousemove', (e) => {
             const rect = this.canvas.getBoundingClientRect();
-            const col = Math.floor((e.clientX - rect.left) / CELL_SIZE);
-            const row = Math.floor((e.clientY - rect.top) / CELL_SIZE);
-            this.hoverCell = { row, col };
+            this.hoverCell = {
+                col: Math.floor((e.clientX - rect.left) / CELL_SIZE),
+                row: Math.floor((e.clientY - rect.top) / CELL_SIZE)
+            };
         });
         this.canvas.addEventListener('mouseleave', () => this.hoverCell = null);
 
-        // 左鍵建塔
-        this.canvas.addEventListener('click', (e) => {
+        this.canvas.addEventListener('click', () => {
             if (!this.isRunning || !this.selectedCard || !this.hoverCell) return;
             const { row, col } = this.hoverCell;
-
             if (this.gridSystem.canBuild(row, col) && this.gold >= this.selectedCard.cost) {
                 this.gold -= this.selectedCard.cost;
                 this.gridSystem.occupy(row, col);
@@ -554,12 +676,10 @@ class Game {
             }
         });
 
-        // 右鍵拆除退費
         this.canvas.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             if (!this.isRunning || !this.hoverCell) return;
             const { row, col } = this.hoverCell;
-
             const idx = this.towers.findIndex(t => t.row === row && t.col === col);
             if (idx !== -1) {
                 this.gold += Math.floor(this.towers[idx].cost * 0.5);
@@ -569,26 +689,59 @@ class Game {
         });
     }
 
+    updateWaveSystem(dt) {
+        // 如果當前波次的敵人還在排隊生成
+        if (this.currentWaveQueue.length > 0) {
+            this.spawnTimer -= dt;
+            if (this.spawnTimer <= 0) {
+                const wave = this.waves[this.currentWaveIndex];
+                const enemyType = this.currentWaveQueue.shift();
+                this.enemies.push(new Enemy(enemyType, wave.waveNum));
+                this.spawnTimer = wave.spawnInterval;
+            }
+            return;
+        }
+
+        // 如果當前波次已全部清空，準備進入下一波
+        if (this.enemies.length === 0) {
+            if (this.currentWaveIndex >= this.waves.length - 1) {
+                this.endGame(true);
+                return;
+            }
+            this.waveDelayTimer -= dt;
+            if (this.waveDelayTimer <= 0) {
+                this.currentWaveIndex++;
+                const nextWave = this.waves[this.currentWaveIndex];
+                this.currentWaveQueue = [...nextWave.enemies];
+                this.spawnTimer = 0;
+                this.waveDelayTimer = 3.0; // 每波結束後休息 3 秒
+
+                // 每過一波給予額外波次獎勵金幣
+                if (this.currentWaveIndex > 0) this.gold += 35;
+
+                const alertEl = document.getElementById('wave-alert');
+                if (nextWave.isBossWave) {
+                    alertEl.innerHTML = `<span class="boss-alert">⚠️ 第 ${nextWave.waveNum} 波 BOSS 逼近！</span>`;
+                } else {
+                    alertEl.innerText = '';
+                }
+            }
+        }
+    }
+
     update(dt) {
         this.elapsedTime += dt;
 
-        // 自動增加基礎金幣 (每 3 秒 +10)
+        // 自動基礎金幣 (每 3 秒 +10)
         this.passiveGoldTimer += dt;
         if (this.passiveGoldTimer >= 3) {
             this.gold += 10;
             this.passiveGoldTimer = 0;
         }
 
-        // 生成波次敵人
-        while (this.waveQueue.length > 0 && this.elapsedTime >= this.waveQueue[0].time) {
-            const info = this.waveQueue.shift();
-            this.enemies.push(new Enemy(info.type));
-        }
-
-        // 更新防禦塔
+        this.updateWaveSystem(dt);
         this.towers.forEach(t => t.update(dt, this));
 
-        // 更新敵人與終點扣血判定
         this.enemies = this.enemies.filter(enemy => {
             if (enemy.hp <= 0) {
                 this.kills++;
@@ -597,26 +750,23 @@ class Game {
             }
             const reachedEnd = enemy.update(dt);
             if (reachedEnd) {
-                this.lives--;
+                this.lives -= enemy.baseDamage;
                 return false;
             }
             return true;
         });
 
-        // 失敗判定
         if (this.lives <= 0) {
+            this.lives = 0;
             this.endGame(false);
             return;
         }
 
-        // 更新子彈
-        this.bullets.forEach(b => b.update(dt));
+        this.bullets.forEach(b => b.update(dt, this));
         this.bullets = this.bullets.filter(b => b.active);
 
-        // 勝利判定
-        if (this.waveQueue.length === 0 && this.enemies.length === 0) {
-            this.endGame(true);
-        }
+        this.explosions.forEach(ex => ex.update(dt));
+        this.explosions = this.explosions.filter(ex => ex.active);
 
         this.updateUI();
     }
@@ -625,18 +775,18 @@ class Game {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         this.gridSystem.draw(this.ctx);
 
-        // 繪製建造預覽與射程圈
+        // 建造預覽與射程圈
         if (this.isRunning && this.selectedCard && this.hoverCell) {
             const { row, col } = this.hoverCell;
             const canBuild = this.gridSystem.canBuild(row, col);
             const cx = col * CELL_SIZE + CELL_SIZE / 2;
             const cy = row * CELL_SIZE + CELL_SIZE / 2;
 
-            this.ctx.fillStyle = canBuild ? 'rgba(166, 227, 161, 0.25)' : 'rgba(243, 139, 168, 0.35)';
+            this.ctx.fillStyle = canBuild ? 'rgba(166, 227, 161, 0.22)' : 'rgba(243, 139, 168, 0.35)';
             this.ctx.fillRect(col * CELL_SIZE, row * CELL_SIZE, CELL_SIZE, CELL_SIZE);
 
             if (this.selectedCard.range > 0) {
-                this.ctx.strokeStyle = canBuild ? 'rgba(166, 227, 161, 0.6)' : 'rgba(243, 139, 168, 0.6)';
+                this.ctx.strokeStyle = canBuild ? 'rgba(166, 227, 161, 0.55)' : 'rgba(243, 139, 168, 0.55)';
                 this.ctx.lineWidth = 2;
                 this.ctx.beginPath();
                 this.ctx.arc(cx, cy, this.selectedCard.range, 0, Math.PI * 2);
@@ -647,17 +797,17 @@ class Game {
         this.towers.forEach(t => t.draw(this.ctx));
         this.enemies.forEach(e => e.draw(this.ctx));
         this.bullets.forEach(b => b.draw(this.ctx));
+        this.explosions.forEach(ex => ex.draw(this.ctx));
     }
 
     updateUI() {
+        document.getElementById('wave-display').innerText = Math.max(0, this.currentWaveIndex + 1);
         document.getElementById('gold-display').innerText = this.gold;
         document.getElementById('life-display').innerText = this.lives;
         document.getElementById('kill-display').innerText = this.kills;
-        document.getElementById('time-display').innerText = Math.floor(this.elapsedTime);
 
         document.querySelectorAll('.card').forEach(card => {
-            const cost = parseInt(card.dataset.cost);
-            card.classList.toggle('disabled', this.gold < cost);
+            card.classList.toggle('disabled', this.gold < parseInt(card.dataset.cost));
         });
     }
 
@@ -667,9 +817,9 @@ class Game {
         const title = document.getElementById('overlay-title');
         const stats = document.getElementById('overlay-stats');
 
-        title.innerText = isVictory ? '🎉 守衛成功！' : '💀 基地被攻陷了！';
+        title.innerText = isVictory ? '🎉 恭喜通關 15 波！' : '💀 基地防線被攻陷了！';
         title.style.color = isVictory ? '#a6e3a1' : '#f38ba8';
-        stats.innerText = `剩餘生命：${this.lives} ｜ 總擊殺數：${this.kills} 隻 ｜ 通關時間：${Math.floor(this.elapsedTime)} 秒`;
+        stats.innerText = `到達波次：${this.currentWaveIndex + 1} / 15 ｜ 總擊殺數：${this.kills} 隻 ｜ 生存時間：${Math.floor(this.elapsedTime)} 秒`;
 
         overlay.classList.remove('hidden');
     }
@@ -681,7 +831,6 @@ class Game {
 
         this.update(dt);
         this.draw();
-
         requestAnimationFrame((t) => this.loop(t));
     }
 }
