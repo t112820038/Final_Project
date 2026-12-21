@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>塔防遊戲 - 自動測試</title>
+  <style>
+    body { font-family: "Microsoft JhengHei", system-ui, sans-serif; background: #171a24; color: #e9ecf5; padding: 20px; }
+    h1 { margin-top: 0; }
+    .pass { color: #6be675; } .fail { color: #ff6b6b; }
+    li { margin: 3px 0; }
+    pre { background: #232838; padding: 12px; border-radius: 8px; overflow: auto; }
+    table { border-collapse: collapse; margin-top: 8px; }
+    td, th { border: 1px solid #3b4260; padding: 4px 10px; text-align: right; }
+  </style>
+</head>
+<body>
+  <h1>🧪 塔防遊戲 自動測試</h1>
+  <p id="summary">執行中…</p>
+  <ul id="results"></ul>
+  <h2>平衡性模擬（AI 自動遊玩每一關 15 波）</h2>
+  <div id="sim"></div>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/engine.js"></script>
+  <script src="engine.test.js"></script>
+</body>
+</html>
