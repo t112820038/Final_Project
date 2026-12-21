@@ -92,6 +92,12 @@ var TDAudio = (function () {
     gameOver: { gap: 0, fn: () => arp([67, 63, 60, 55, 51, 48], 0.22, 'triangle', 0.13, 0.5) },
     meteorWarn: { gap: 0.5, fn: () => { tone({ type: 'sine', f: 1400, f2: 300, dur: 1.6, vol: 0.08, attack: 0.2 }); noise({ dur: 1.6, vol: 0.12, freq: 3000, f2: 400, filter: 'bandpass', q: 1.5 }); } },
     meteor: { gap: 0.1, fn: () => { noise({ dur: 0.9, vol: 0.55, freq: 1500, f2: 50 }); tone({ f: 90, f2: 30, dur: 0.7, vol: 0.4 }); } },
+    bloodmoonWarn: { gap: 1, fn: () => { [0, 0.5, 1].forEach(t => tone({ type: 'sine', f: 80, t, dur: 0.4, vol: 0.3 })); tone({ type: 'sawtooth', f: midi(45), t: 0.2, dur: 1.8, vol: 0.06, attack: 0.5 }); } },
+    bloodmoon: { gap: 1, fn: () => { tone({ type: 'sawtooth', f: 110, f2: 220, dur: 1.2, vol: 0.12, attack: 0.1 }); noise({ dur: 1, vol: 0.2, freq: 600, f2: 3000, filter: 'bandpass', q: 3 }); } },
+    nova: { gap: 0.3, fn: () => { noise({ dur: 0.8, vol: 0.25, freq: 8000, f2: 1500, filter: 'highpass' }); tone({ type: 'triangle', f: 2400, f2: 600, dur: 0.6, vol: 0.08 }); } },
+    phylactery: { gap: 0.5, fn: () => arp([60, 63, 67, 70, 75, 79], 0.08, 'sine', 0.12, 0.6) },
+    revive: { gap: 0.15, fn: () => { tone({ type: 'square', f: 180, f2: 420, dur: 0.18, vol: 0.05 }); noise({ dur: 0.12, vol: 0.08, freq: 1500, filter: 'bandpass', q: 4 }); } },
+    promote: { gap: 0.3, fn: () => { arp([60, 64, 67, 72, 76, 79, 84], 0.06, 'triangle', 0.12, 0.5); noise({ dur: 0.5, vol: 0.08, freq: 6000, filter: 'highpass' }); } },
     click: { gap: 0.03, fn: () => tone({ type: 'square', f: 700, dur: 0.03, vol: 0.04 }) }
   };
 

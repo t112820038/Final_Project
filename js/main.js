@@ -53,48 +53,76 @@
   let infoKey = '';
   const pct = v => Math.round(v * 100) + '%';
 
-  function statRows(def, s, next) {
+  const TYPE_LABEL = { phys: '<span class="dt phys">物理</span>', magic: '<span class="dt magic">魔法</span>' };
+
+  function statRows(def, s, next, dmgType) {
     const rows = [];
     const add = (label, cur, nxt, fmt = v => v) => {
       const up = next && nxt != null && nxt !== cur ? ` <span class="up">→ ${fmt(nxt)}</span>` : '';
       rows.push(`<dt>${label}</dt><dd>${fmt(cur)}${up}</dd>`);
     };
     add('傷害', s.dmg, next && next.dmg);
+    rows.push(`<dt>類型</dt><dd>${TYPE_LABEL[dmgType || def.dmgType || 'phys']}</dd>`);
     add('射程', s.range, next && next.range);
     add('攻速', s.rate, next && next.rate, v => v + ' 秒');
     if (s.splash) add('範圍', s.splash, next && next.splash);
     if (s.slow) add('緩速', s.slow, next && next.slow, pct);
     const tags = [];
-    if (def.groundOnly) tags.push('只打地面');
-    if (def.ignoreArmor) tags.push('無視護甲');
-    if (!def.groundOnly) tags.push('可打飛行');
+    if (def.groundOnly) tags.push('只打地面'); else tags.push('可打飛行');
+    if (s.crit) tags.push(`爆擊 ${pct(s.crit)}`);
+    if (s.multishot) tags.push(`同時 ${s.multishot} 發`);
+    if (s.chain) tags.push(`連鎖 ${s.chain} 次`);
+    if (s.burn) tags.push(`燃燒 ${s.burn.dps}/秒`);
+    if (s.shred) tags.push(`破甲 -${s.shred.armor} 護甲 / -${pct(s.shred.pres)} 物防`);
+    if (s.vsSlowed) tags.push(`對緩速 ×${s.vsSlowed}`);
+    if (s.stun) tags.push(`擊暈 ${pct(s.stun)}`);
+    if (s.target === 'strongest') tags.push('優先打高血量');
     rows.push(`<dt>特性</dt><dd>${tags.join('、')}</dd>`);
     return rows.join('');
   }
 
+  const fogRune = (t, b) => {
+    if (!b) return b;
+    if (t.rune) b = Object.assign({}, b, { dmg: Math.round(b.dmg * 1.3), range: +(b.range + 0.5).toFixed(2) });
+    if (t.fog) b = Object.assign({}, b, { range: +(b.range * 0.75).toFixed(2) });
+    return b;
+  };
+
   function renderInfo() {
     const t = renderer.selected, p = renderer.placing;
-    const key = t ? `t${t.id}-${t.level}-${game.gold >= (game.upgradeCost(t) || Infinity)}-${t.kills}` :
-                p ? 'p' + p : 'none';
+    const afford = t ? [game.upgradeCost(t), ...(t.canPromote ? t.def.branches.map(b => b.cost) : [])].map(c => c != null && game.gold >= c).join('') : '';
+    const key = t ? `t${t.id}-${t.level}-${t.branch}-${afford}-${t.kills}` : p ? 'p' + p : 'none';
     if (key === infoKey) return;
     infoKey = key;
     const el = $('info');
 
     if (t) {
       const def = t.def, s = t.stats, cost = game.upgradeCost(t);
-      let next = cost != null ? def.levels[t.level + 1] : null;
-      if (next && t.rune) next = Object.assign({}, next, { dmg: Math.round(next.dmg * 1.3), range: +(next.range + 0.5).toFixed(2) });
-      el.innerHTML = `
-        <div class="info-head"><img src="${def.img}" alt="">
-          <div><div class="title">${def.name}</div><div class="lv">${'★'.repeat(t.level + 1)}${'☆'.repeat(t.maxLevel - t.level)}　Lv.${t.level + 1}</div></div></div>
-        <dl class="statgrid">${statRows(def, s, next)}<dt>擊殺</dt><dd>${t.kills}</dd>${t.rune ? '<dt>地形</dt><dd class="up">✦ 符文地：傷害 +30%、射程 +0.5</dd>' : ''}</dl>
-        <div class="info-actions">
+      const next = fogRune(t, cost != null ? def.levels[t.level + 1] : null);
+      const br = t.branchDef;
+      const lvText = br ? `<span style="color:${br.color}">${br.glyph} 已轉職</span>` : `${'★'.repeat(t.level + 1)}${'☆'.repeat(t.maxLevel - t.level)}　Lv.${t.level + 1}`;
+      let actions;
+      if (t.canPromote) {
+        actions = `<div class="promote-title">⭐ 轉職（二選一）</div><div class="promote">` + def.branches.map((b, i) => `
+          <button class="btn promo" data-br="${i}" style="--c:${b.color}" ${game.gold < b.cost ? 'disabled' : ''}>
+            <b>${b.glyph} ${b.name}</b> ${TYPE_LABEL[b.dmgType]}<small>${b.desc}</small>
+            <span class="pcost">💰 ${b.cost}・傷害 ${fogRune(t, b).dmg}・射程 ${fogRune(t, b).range}</span></button>`).join('') +
+          `</div><div class="info-actions"><button class="btn sell" id="btnSell">賣出 +${game.sellValue(t)}</button></div>`;
+      } else {
+        actions = `<div class="info-actions">
           <button class="btn upgrade" id="btnUp" ${cost == null || game.gold < cost ? 'disabled' : ''}>
             ${cost == null ? '已滿級' : '⬆ 升級 💰' + cost}</button>
-          <button class="btn sell" id="btnSell">賣出 +${game.sellValue(t)}</button>
-        </div>`;
-      $('btnUp').onclick = doUpgrade;
+          <button class="btn sell" id="btnSell">賣出 +${game.sellValue(t)}</button></div>`;
+      }
+      el.innerHTML = `
+        <div class="info-head"><img src="${def.img}" alt="">
+          <div><div class="title">${t.name}</div><div class="lv">${lvText}</div></div></div>
+        ${br ? `<p class="info-desc">${br.desc}</p>` : ''}
+        <dl class="statgrid">${statRows(def, s, next, t.dmgType)}<dt>擊殺</dt><dd>${t.kills}</dd>${t.rune ? '<dt>地形</dt><dd class="up">✦ 符文地：傷害 +30%、射程 +0.5</dd>' : ''}${t.fog ? '<dt>地形</dt><dd style="color:#ff8a80">☁ 迷霧：射程 -25%</dd>' : ''}</dl>
+        ${actions}`;
+      if ($('btnUp')) $('btnUp').onclick = doUpgrade;
       $('btnSell').onclick = doSell;
+      el.querySelectorAll('.promo').forEach(b => b.onclick = () => doPromote(+b.dataset.br));
     } else if (p) {
       const def = cfg.TOWERS[p];
       el.innerHTML = `
@@ -102,15 +130,20 @@
           <div><div class="title">${def.name}</div><div class="lv">💰 ${def.cost}</div></div></div>
         <p class="info-desc">${def.desc}</p>
         <dl class="statgrid">${statRows(def, def.levels[0], null)}</dl>
+        <p class="hint">升到 3 級後可轉職：${def.branches.map(b => b.glyph + b.name).join(' / ')}</p>
         <p class="hint">點擊草地放置，按住 Shift 可連續放置；右鍵或 Esc 取消。</p>`;
     } else {
-      el.innerHTML = `<h2>資訊</h2><p class="hint">選一座塔來建造，或點擊地圖上的塔查看、升級。<br>擊殺怪物可以賺錢 💰，每過一波還有額外獎金！</p>`;
+      el.innerHTML = `<h2>資訊</h2><p class="hint">選一座塔來建造，或點擊地圖上的塔查看、升級。<br>塔升到 3 級後可以<b>轉職</b>成物理或魔法路線。<br>擊殺怪物可以賺錢 💰，每過一波還有額外獎金！</p>`;
     }
   }
 
   function doUpgrade() {
     if (!renderer.selected) return;
     if (game.upgradeTower(renderer.selected)) infoKey = '';
+    else sfx('error');
+  }
+  function doPromote(i) {
+    if (renderer.selected && game.promoteTower(renderer.selected, i)) infoKey = '';
     else sfx('error');
   }
   function doSell() {
@@ -134,7 +167,7 @@
     el.innerHTML = Object.entries(info.counts).map(([type, n]) => {
       const d = cfg.ENEMIES[type];
       return `<span class="nw-item ${d.boss ? 'boss' : ''}" title="${d.name}"><img src="${d.img}" alt="">${d.boss ? d.name : '×' + n}</span>`;
-    }).join('');
+    }).join('') + (game.lv.ROUTES ? `<div class="routes">🚪 開放路線：${routeNames(info.routes)}</div>` : '');
   }
 
   /* ---------- 狀態列 ---------- */
@@ -185,7 +218,7 @@
         b.className = 'level-card ' + lv.theme;
         b.innerHTML = `<div class="lv-no">第 ${i + 1} 關 ${cleared.includes(lv.id) ? '<span class="done">✔ 已通關</span>' : ''}</div>
           <div class="lv-name">${lv.name}</div><div class="lv-desc">${lv.desc}</div>
-          <div class="lv-meta">${lv.PATHS.length} 條路線・${lv.WAVES.length} 波${lv.HAZARD ? '・隕石干擾' : ''}${lv.RUNES ? '・符文地' : ''}</div>`;
+          <div class="lv-meta">${lv.WAVES.length} 波・${(lv.TAGS || []).join('・')}</div>`;
         b.addEventListener('click', () => startLevel(i));
         $('ovLevels').appendChild(b);
       });
@@ -207,6 +240,7 @@
   }
 
   const sfx = name => TDAudio.play(name);
+  const routeNames = list => list.map(i => (game.lv.ROUTE_NAMES || [])[i] || ('路線' + (i + 1))).join('、');
   game.on(ev => {
     switch (ev.type) {
       case 'fire': sfx('shoot_' + ev.tower.type); break;
@@ -214,6 +248,7 @@
       case 'kill': sfx(ev.enemy.def.boss ? 'bossKill' : 'kill'); break;
       case 'build': sfx('build'); break;
       case 'upgrade': sfx('upgrade'); break;
+      case 'promote': sfx('promote'); banner(`${ev.tower.def.name} 轉職為 ${ev.branch.name}！`); break;
       case 'sell': sfx('coin'); break;
       case 'bossSpawn': sfx('bossSpawn'); break;
       case 'leak':
@@ -225,7 +260,8 @@
       case 'waveStart':
         autoTimer = -1;
         sfx('waveStart');
-        banner(ev.boss ? `⚠ BOSS 來襲 ⚠<small>第 ${ev.wave} 波・漏掉 Boss 扣 ${cfg.BOSS_LIVES_COST} 命</small>` : `第 ${ev.wave} 波<small>怪物來了！</small>`, ev.boss);
+        banner(ev.boss ? `⚠ BOSS 來襲 ⚠<small>第 ${ev.wave} 波・漏掉 Boss 扣 ${cfg.BOSS_LIVES_COST} 命</small>`
+          : `第 ${ev.wave} 波<small>${game.lv.ROUTES ? '閘門開啟：' + routeNames(ev.routes) : '怪物來了！'}</small>`, ev.boss);
         break;
       case 'waveClear':
         if (game.state !== 'won') {
@@ -235,7 +271,7 @@
         }
         break;
       case 'bossAbility':
-        sfx({ summon: 'summon', shield: 'shield', silence: 'silence' }[ev.ability] || 'bossAbility');
+        sfx({ summon: 'summon', shield: 'shield', silence: 'silence', nova: 'nova', phylactery: 'phylactery' }[ev.ability] || 'bossAbility');
         if (!ev.quiet) banner(ev.text, true);
         break;
       case 'hazardWarn':
@@ -244,6 +280,16 @@
         break;
       case 'meteor':
         sfx('meteor');
+        break;
+      case 'bloodmoonWarn':
+        sfx('bloodmoonWarn');
+        banner('🌕 血月即將升起…<small>所有怪物即將狂奔！</small>', true);
+        break;
+      case 'bloodmoon':
+        sfx('bloodmoon');
+        break;
+      case 'revive':
+        sfx('revive');
         break;
       case 'gameOver':
         sfx('gameOver');
