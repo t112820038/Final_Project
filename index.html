@@ -17,8 +17,25 @@
         <div class="stat gold" title="金錢：擊殺怪物與過關可獲得"><span>💰</span><b id="gold">0</b></div>
         <div class="stat kills" title="擊殺數"><span>☠️</span><b id="kills">0</b></div>
         <div class="stat wave" title="波次"><span>🌊</span><b id="wave">0 / 15</b></div>
-        <button id="btnSfx" class="btn icon" title="音效開關">🔊</button>
-        <button id="btnMusic" class="btn icon" title="背景音樂開關">🎵</button>
+        <div class="vol-wrap">
+          <button id="btnVolume" class="btn icon" title="音量調整" aria-expanded="false">🔊</button>
+          <div id="volPanel" class="vol-panel hidden" role="dialog" aria-label="音量調整">
+            <div class="vol-title">🎚 音量調整</div>
+            <div class="vol-row">
+              <button id="btnSfx" class="btn icon" title="音效開關（靜音）">🔊</button>
+              <label for="volSfx">音效</label>
+              <input id="volSfx" type="range" min="0" max="100" step="1">
+              <span id="volSfxVal" class="vol-val"></span>
+            </div>
+            <div class="vol-row">
+              <button id="btnMusic" class="btn icon" title="背景音樂開關（靜音）">🎵</button>
+              <label for="volMusic">音樂</label>
+              <input id="volMusic" type="range" min="0" max="100" step="1">
+              <span id="volMusicVal" class="vol-val"></span>
+            </div>
+            <div class="vol-hint">拉到最左邊＝靜音，點左側圖示可快速靜音</div>
+          </div>
+        </div>
       </div>
     </header>
 

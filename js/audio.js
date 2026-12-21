@@ -5,10 +5,13 @@ var TDAudio = (function () {
   'use strict';
 
   let ctx = null, master, sfxBus, musicBus, noiseBuf;
-  const state = { sfx: load('td_sfx', true), music: load('td_music', true) };
+  const state = { sfx: load('td_sfx', true), music: load('td_music', true), sfxVol: loadVol('td_sfx_vol'), musicVol: loadVol('td_music_vol') };
+  // 音量 0~100（預設 80）；100 時的實際增益
+  const SFX_MAX = 1.0, MUSIC_MAX = 0.275;
   const lastPlay = {};
 
   function load(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch (e) { return d; } }
+  function loadVol(k) { try { const v = parseInt(localStorage.getItem(k), 10); return isNaN(v) ? 80 : Math.max(0, Math.min(100, v)); } catch (e) { return 80; } }
   function save(k, v) { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) { /* ignore */ } }
   const midi = m => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -19,8 +22,8 @@ var TDAudio = (function () {
       if (!AC) return;
       ctx = new AC();
       master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
-      sfxBus = ctx.createGain(); sfxBus.gain.value = state.sfx ? 0.8 : 0; sfxBus.connect(master);
-      musicBus = ctx.createGain(); musicBus.gain.value = state.music ? 0.22 : 0; musicBus.connect(master);
+      sfxBus = ctx.createGain(); sfxBus.gain.value = sfxGain(); sfxBus.connect(master);
+      musicBus = ctx.createGain(); musicBus.gain.value = musicGain(); musicBus.connect(master);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -157,16 +160,38 @@ var TDAudio = (function () {
   }
 
   /* ---------- 開關 ---------- */
+  function sfxGain() { return state.sfx ? SFX_MAX * state.sfxVol / 100 : 0; }
+  function musicGain() { return state.music ? MUSIC_MAX * state.musicVol / 100 : 0; }
+  // 平滑調整，避免拉動滑桿時發出爆音
+  function applyGains() {
+    if (!ctx) return;
+    sfxBus.gain.setTargetAtTime(sfxGain(), ctx.currentTime, 0.02);
+    musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.02);
+  }
   function toggleSfx() {
     state.sfx = !state.sfx; save('td_sfx', state.sfx);
-    if (sfxBus) sfxBus.gain.value = state.sfx ? 0.8 : 0;
+    if (state.sfx && state.sfxVol === 0) { state.sfxVol = 80; saveVol('td_sfx_vol', 80); }
+    applyGains();
     return state.sfx;
   }
   function toggleMusic() {
     state.music = !state.music; save('td_music', state.music);
-    if (musicBus) musicBus.gain.value = state.music ? 0.22 : 0;
+    if (state.music && state.musicVol === 0) { state.musicVol = 80; saveVol('td_music_vol', 80); }
+    applyGains();
     return state.music;
   }
+  function saveVol(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* ignore */ } }
+  /* 音量滑桿：拉到 0 等於靜音，從 0 往上拉會自動取消靜音 */
+  function setSfxVolume(v) {
+    state.sfxVol = Math.max(0, Math.min(100, Math.round(v))); saveVol('td_sfx_vol', state.sfxVol);
+    const on = state.sfxVol > 0; if (on !== state.sfx) { state.sfx = on; save('td_sfx', on); }
+    applyGains();
+  }
+  function setMusicVolume(v) {
+    state.musicVol = Math.max(0, Math.min(100, Math.round(v))); saveVol('td_music_vol', state.musicVol);
+    const on = state.musicVol > 0; if (on !== state.music) { state.music = on; save('td_music', on); }
+    applyGains();
+  }
 
-  return { unlock, play, setMusic, toggleSfx, toggleMusic, state };
+  return { unlock, play, setMusic, toggleSfx, toggleMusic, setSfxVolume, setMusicVolume, state };
 })();

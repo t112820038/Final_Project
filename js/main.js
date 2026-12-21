@@ -331,11 +331,30 @@
 
   /* ---------- 音效開關 ---------- */
   function refreshAudioButtons() {
-    $('btnSfx').classList.toggle('off', !TDAudio.state.sfx);
-    $('btnMusic').classList.toggle('off', !TDAudio.state.music);
+    const st = TDAudio.state;
+    const sv = st.sfx ? st.sfxVol : 0, mv = st.music ? st.musicVol : 0;
+    $('btnSfx').classList.toggle('off', !st.sfx);
+    $('btnMusic').classList.toggle('off', !st.music);
+    $('volSfx').value = sv; $('volMusic').value = mv;
+    $('volSfxVal').textContent = sv + '%'; $('volMusicVal').textContent = mv + '%';
+    $('volSfx').style.setProperty('--p', sv + '%'); $('volMusic').style.setProperty('--p', mv + '%');
+    const icon = !st.sfx && !st.music ? '🔇' : (st.sfx ? sv : mv) < 40 ? '🔉' : '🔊';
+    $('btnVolume').textContent = icon;
+    $('btnSfx').textContent = st.sfx ? (sv < 40 ? '🔉' : '🔊') : '🔇';
   }
   $('btnSfx').addEventListener('click', () => { TDAudio.unlock(); TDAudio.toggleSfx(); refreshAudioButtons(); sfx('click'); });
   $('btnMusic').addEventListener('click', () => { TDAudio.unlock(); TDAudio.toggleMusic(); refreshAudioButtons(); });
+  $('volSfx').addEventListener('input', e => { TDAudio.unlock(); TDAudio.setSfxVolume(+e.target.value); refreshAudioButtons(); });
+  $('volSfx').addEventListener('change', () => sfx('coin')); // 放開時試聽音效大小
+  $('volMusic').addEventListener('input', e => { TDAudio.unlock(); TDAudio.setMusicVolume(+e.target.value); refreshAudioButtons(); });
+  // 音量面板：點喇叭開關，點面板外面關閉
+  function setVolPanel(open) {
+    $('volPanel').classList.toggle('hidden', !open);
+    $('btnVolume').setAttribute('aria-expanded', open);
+    $('btnVolume').classList.toggle('active', open);
+  }
+  $('btnVolume').addEventListener('click', e => { e.stopPropagation(); TDAudio.unlock(); setVolPanel($('volPanel').classList.contains('hidden')); });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.vol-wrap')) setVolPanel(false); });
   refreshAudioButtons();
   // 任何點擊 / 按鍵都嘗試啟用音訊（瀏覽器限制）
   ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, () => TDAudio.unlock(), { capture: true }));
@@ -480,6 +499,9 @@
   });
 
   document.addEventListener('keydown', e => {
+    // 音量面板開著時：Esc 關閉面板；在滑桿上按方向鍵是調音量，不觸發遊戲快捷鍵
+    if (!$('volPanel').classList.contains('hidden') && e.key === 'Escape') { setVolPanel(false); e.preventDefault(); return; }
+    if (e.target && e.target.matches && e.target.matches('input, textarea')) return;
     if (e.target.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     // 選單 / 暫停畫面開著時，只接受 P 與 Esc
