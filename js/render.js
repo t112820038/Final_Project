@@ -26,6 +26,7 @@ var TDRender = (function () {
     rebuild() {
       this.selected = null; this.placing = null; this.hover = null;
       this._routeKey = null;
+      this.leak = null;
       this.bg = this.buildBackground();
       this.hasteMarks = this.buildHasteMarks();
     }
@@ -288,6 +289,7 @@ var TDRender = (function () {
       this.drawBloodMoon(now);
 
       this.drawBossBar();
+      this.drawLeakFx();
     }
 
     /* 第三關的機關閘門：未開放的墓道變暗並畫上柵欄 */
@@ -729,6 +731,49 @@ var TDRender = (function () {
           ctx.strokeText(f.text, f.x, f.y - k * 24);
           ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - k * 24);
           break;
+        }
+      }
+      ctx.restore();
+    }
+
+    /* 漏怪畫面回饋：小怪 → 淡淡的紅邊；Boss → 整個畫面紅光連閃 4 下＋大字警告 */
+    leakFx(boss, name, cost) {
+      this.leak = { boss, name, cost, t0: performance.now() / 1000 };
+    }
+    drawLeakFx() {
+      if (!this.leak) return;
+      const ctx = this.ctx, W = this.cv.width, H = this.cv.height;
+      const k = performance.now() / 1000 - this.leak.t0;
+      const life = this.leak.boss ? 2.2 : 0.5;
+      if (k > life) { this.leak = null; return; }
+      ctx.save();
+      if (!this.leak.boss) {
+        const a = 0.45 * (1 - k / life);
+        const grd = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
+        grd.addColorStop(0, 'rgba(255,0,0,0)'); grd.addColorStop(1, `rgba(255,30,30,${a})`);
+        ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+      } else {
+        // 4 次閃爍，強度逐漸減弱
+        const pulse = Math.max(0, Math.sin(k * Math.PI * 4 / 1.6)) * Math.max(0, 1 - k / life);
+        ctx.fillStyle = `rgba(200,0,0,${0.55 * pulse})`; ctx.fillRect(0, 0, W, H);
+        const grd = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.65);
+        grd.addColorStop(0, 'rgba(120,0,0,0)'); grd.addColorStop(1, `rgba(90,0,0,${0.85 * Math.max(0, 1 - k / life)})`);
+        ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+        // 裂痕
+        ctx.strokeStyle = `rgba(255,220,220,${0.6 * Math.max(0, 1 - k / life)})`; ctx.lineWidth = 3;
+        const cracks = [[0, 0.1, 0.18, 0.25, 0.1, 0.42], [1, 0.85, 0.8, 0.7, 0.9, 0.55], [0.05, 1, 0.2, 0.82, 0.32, 0.9]];
+        for (const [x1, y1, x2, y2, x3, y3] of cracks) {
+          ctx.beginPath(); ctx.moveTo(x1 * W, y1 * H); ctx.lineTo(x2 * W, y2 * H); ctx.lineTo(x3 * W, y3 * H); ctx.stroke();
+        }
+        if (k < 1.8) {
+          const s = 1 + Math.max(0, 0.4 - k) * 1.5;
+          ctx.translate(W / 2, H / 2); ctx.scale(s, s);
+          ctx.textAlign = 'center'; ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(40,0,0,.85)';
+          ctx.font = 'bold 54px sans-serif';
+          ctx.strokeText('⚠ 城堡遭受重擊！', 0, -10); ctx.fillStyle = '#ff5252'; ctx.fillText('⚠ 城堡遭受重擊！', 0, -10);
+          ctx.font = 'bold 26px sans-serif';
+          const sub = `${this.leak.name} 突破防線　生命 -${this.leak.cost}`;
+          ctx.lineWidth = 6; ctx.strokeText(sub, 0, 34); ctx.fillStyle = '#ffe0e0'; ctx.fillText(sub, 0, 34);
         }
       }
       ctx.restore();

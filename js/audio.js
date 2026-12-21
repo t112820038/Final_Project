@@ -75,8 +75,16 @@ var TDAudio = (function () {
     upgrade: { gap: 0, fn: () => arp([72, 76, 79, 84], 0.06, 'square', 0.06) },
     coin: { gap: 0, fn: () => { tone({ type: 'square', f: 988, dur: 0.08, vol: 0.06 }); tone({ type: 'square', f: 1319, t: 0.07, dur: 0.2, vol: 0.06 }); } },
     error: { gap: 0.2, fn: () => { tone({ type: 'square', f: 150, dur: 0.1, vol: 0.08 }); tone({ type: 'square', f: 120, t: 0.12, dur: 0.14, vol: 0.08 }); } },
-    leak: { gap: 0.1, fn: () => { tone({ type: 'sawtooth', f: 330, f2: 110, dur: 0.35, vol: 0.12 }); } },
-    bossLeak: { gap: 0, fn: () => { [0, 0.25, 0.5].forEach(t => tone({ type: 'sawtooth', f: 220, f2: 70, t, dur: 0.22, vol: 0.18 })); noise({ dur: 0.8, vol: 0.35, freq: 300 }); } },
+    leak: { gap: 0.1, fn: () => { tone({ type: 'triangle', f: 330, f2: 160, dur: 0.25, vol: 0.1 }); } },
+    // Boss 漏怪：低沉重擊 + 崩塌聲 + 四聲警報 + 長低音，音量遠大於一般漏怪
+    bossLeak: { gap: 0, fn: () => {
+      tone({ type: 'sine', f: 90, f2: 28, dur: 1.2, vol: 0.9 });
+      tone({ type: 'square', f: 55, f2: 35, dur: 0.6, vol: 0.25 });
+      noise({ dur: 1.6, vol: 0.7, freq: 1500, f2: 60 });
+      noise({ t: 0.15, dur: 1.2, vol: 0.4, freq: 400, f2: 80 });
+      [0.25, 0.65, 1.05, 1.45].forEach((t, i) => tone({ type: 'sawtooth', f: i % 2 ? 330 : 440, f2: i % 2 ? 260 : 350, t, dur: 0.36, vol: 0.22, attack: 0.02 }));
+      tone({ type: 'sawtooth', f: midi(28), t: 0.2, dur: 2.2, vol: 0.2, attack: 0.1 });
+    } },
     waveStart: { gap: 0, fn: () => { tone({ type: 'sawtooth', f: midi(55), dur: 0.5, vol: 0.07, attack: 0.05 }); tone({ type: 'sawtooth', f: midi(62), t: 0.2, dur: 0.6, vol: 0.07, attack: 0.05 }); } },
     waveClear: { gap: 0, fn: () => arp([67, 72, 76, 79], 0.08, 'triangle', 0.12) },
     bossSpawn: { gap: 0, fn: () => {

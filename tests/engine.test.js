@@ -528,6 +528,62 @@
     assert(Math.abs((e.d - d0) - 1.5 * hz.speed * g.T * 0.1) < 0.01, '血月加速');
   });
 
+  /* ---------------- 存檔 / 讀檔 ---------------- */
+  test('存檔：戰鬥中存檔再讀檔，之後的戰局完全一致', () => {
+    for (const li of [0, 1, 2]) {
+      const A = new Game(TD_CONFIG, li);
+      A.rand = seeded(5);
+      A.gold = 5000;
+      let n = 0;
+      for (let r = 0; r < A.cfg.ROWS && n < 8; r++) for (let c = 0; c < A.cfg.COLS && n < 8; c++) {
+        if (!A.canPlace(c, r)) continue;
+        const near = A.paths.some(p => p.tiles.has((c + 1) + ',' + r) || p.tiles.has(c + ',' + (r + 1)));
+        if (!near) continue;
+        const t = A.placeTower(['arrow', 'cannon', 'ice', 'magic'][n % 4], c, r);
+        A.upgradeTower(t); A.upgradeTower(t); A.promoteTower(t, n % 2); n++;
+      }
+      A.waveIndex = 9; A.startWave();                 // 第 10 波（有 Boss）
+      for (let i = 0; i < 60 * 20; i++) A.update(1 / 60);
+      assert(A.waveActive && A.enemies.length > 0, '應該在戰鬥中');
+      const json = JSON.stringify(A.serialize());
+      const B = new Game(TD_CONFIG, 0).restore(JSON.parse(json));
+      eq(B.levelIndex, li); eq(B.gold, A.gold); eq(B.lives, A.lives); eq(B.kills, A.kills); eq(B.waveIndex, A.waveIndex);
+      eq(B.towers.length, A.towers.length); eq(B.enemies.length, A.enemies.length);
+      eq(B.towers.map(t => t.name + t.stats.dmg + t.rune + t.fog).join(), A.towers.map(t => t.name + t.stats.dmg + t.rune + t.fog).join(), '塔與轉職');
+      // 子彈不存檔 → A 也清掉子彈，然後兩邊用同樣的亂數繼續跑
+      A.projectiles = [];
+      A.rand = seeded(77); B.rand = seeded(77);
+      for (let i = 0; i < 60 * 40; i++) { A.update(1 / 60); B.update(1 / 60); }
+      const sig = g => [g.gold, g.lives, g.kills, g.waveIndex, g.waveActive, g.state, g.enemies.length,
+        Math.round(g.enemies.reduce((s, e) => s + e.hp + e.d, 0))].join('|');
+      eq(sig(B), sig(A), `第 ${li + 1} 關讀檔後戰局不同`);
+    }
+  });
+
+  test('存檔：讀檔後 Boss 技能狀態、燃燒來源都保留', () => {
+    const g = new Game(TD_CONFIG, 2);
+    g.gold = 9999; g.waveIndex = 14; g.startWave();
+    const lich = g.spawnEnemy('lich', 300, 1, 1);
+    lich.hp = lich.maxHp * 0.4; lich.phase2 = true; lich.phylT = 2; lich.ethereal = true;
+    const t = g.placeTower('cannon', [...g.fog][0].split(',')[0] | 0, [...g.fog][0].split(',')[1] | 0);
+    g.upgradeTower(t); g.upgradeTower(t); g.promoteTower(t, 1);
+    const sk = g.spawnEnemy('skeleton', 100); sk.revived = true; sk.burnT = 2; sk.burnDps = 35; sk.burnTower = t;
+    g.bloodT = 3;
+    const B = new Game(TD_CONFIG, 0).restore(JSON.parse(JSON.stringify(g.serialize())));
+    const L = B.enemies.find(e => e.type === 'lich'), S = B.enemies.find(e => e.type === 'skeleton');
+    assert(L.phase2 && L.phylT === 2 && L.untouchable, 'Boss 狀態');
+    eq(Math.round(L.hp), Math.round(lich.hp)); eq(L.maxHp, lich.maxHp);
+    assert(S.revived && S.burnTower === B.towers[0], '燃燒來源');
+    assert(B.towers[0].fog && B.towers[0].name === '烈焰砲'); eq(B.bloodT, 3);
+  });
+
+  test('存檔：壞掉的存檔會被拒絕', () => {
+    const g = new Game(TD_CONFIG, 0);
+    let threw = false;
+    try { g.restore({ version: 99 }); } catch (e) { threw = true; }
+    assert(threw);
+  });
+
   /* ---------------- 平衡模擬：簡單 AI 自動玩 ---------------- */
   function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
   function simulate(order, levelIdx) {

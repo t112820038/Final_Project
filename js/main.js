@@ -208,7 +208,9 @@
   }
 
   /* buttons: [[文字, 動作, 是否主要按鈕], ...] */
-  function showOverlay(title, text, buttons, withStats, levels) {
+  let overlayMode = 'menu';   // menu | pause | end
+  function showOverlay(title, text, buttons, withStats, levels, mode) {
+    overlayMode = mode || (levels ? 'menu' : 'end');
     $('ovTitle').textContent = title;
     $('ovText').innerHTML = text;
     $('ovLevels').innerHTML = '';
@@ -240,6 +242,19 @@
   }
 
   const sfx = name => TDAudio.play(name);
+  // 畫面震動（CSS 動畫）
+  function shake(cls, ms) {
+    const b = document.querySelector('.board');
+    b.classList.remove('shake-big', 'shake-small'); void b.offsetWidth;
+    b.classList.add(cls);
+    clearTimeout(shake.t); shake.t = setTimeout(() => b.classList.remove(cls), ms);
+  }
+  // Boss 漏怪：整個頁面閃紅邊框、生命欄位大跳動
+  function bigHit() {
+    document.body.classList.remove('boss-hit'); void document.body.offsetWidth;
+    document.body.classList.add('boss-hit');
+    setTimeout(() => document.body.classList.remove('boss-hit'), 1800);
+  }
   const routeNames = list => list.map(i => (game.lv.ROUTE_NAMES || [])[i] || ('路線' + (i + 1))).join('、');
   game.on(ev => {
     switch (ev.type) {
@@ -252,10 +267,16 @@
       case 'sell': sfx('coin'); break;
       case 'bossSpawn': sfx('bossSpawn'); break;
       case 'leak':
+        renderer.leakFx(ev.enemy.def.boss, ev.enemy.def.name, ev.cost);
         if (ev.enemy.def.boss) {
           sfx('bossLeak');
-          banner(`${ev.enemy.def.name} 突破防線！<small>生命 -${ev.cost}</small>`, true);
-        } else sfx('leak');
+          banner(`💥 ${ev.enemy.def.name} 突破防線！<small>生命 -${ev.cost}</small>`, true);
+          shake('shake-big', 900);
+          bigHit();
+        } else {
+          sfx('leak');
+          shake('shake-small', 250);
+        }
         break;
       case 'waveStart':
         autoTimer = -1;
@@ -268,6 +289,7 @@
           sfx('waveClear');
           banner(`第 ${ev.wave} 波完成！<small>過關獎金 💰 +${ev.bonus}</small>`);
           if ($('autoWave').checked) autoTimer = cfg.AUTO_WAVE_DELAY;
+          saveGame();       // 每過一波自動存檔
         }
         break;
       case 'bossAbility':
@@ -293,11 +315,13 @@
         break;
       case 'gameOver':
         sfx('gameOver');
+        clearSave(); inGame = false;
         showOverlay('王國淪陷…', `「${game.lv.name}」防守失敗。調整防禦配置再試一次吧！`,
           [['重新挑戰', () => startLevel(game.levelIndex), true], ['選擇關卡', showMenu]], true);
         break;
       case 'victory':
         sfx('victory');
+        clearSave(); inGame = false;
         if (!cleared.includes(game.lv.id)) { cleared.push(game.lv.id); saveCleared(); }
         showOverlay('🎉 勝利！', `你守住了「${game.lv.name}」！` + (game.hasNextLevel ? '準備前往下一關吧。' : '所有關卡都通關了，王國得救了！'),
           game.hasNextLevel ? [['下一關 ▶', () => startLevel(game.levelIndex + 1), true], ['選擇關卡', showMenu]] : [['選擇關卡', showMenu, true]], true);
@@ -321,19 +345,84 @@
   try { cleared = JSON.parse(localStorage.getItem('td_cleared') || '[]'); } catch (e) { cleared = []; }
   function saveCleared() { try { localStorage.setItem('td_cleared', JSON.stringify(cleared)); } catch (e) { /* ignore */ } }
 
+  /* ---------- 存檔（瀏覽器 localStorage，只保留一個存檔） ---------- */
+  const SAVE_KEY = 'td_save';
+  let inGame = false;          // 是否有一局正在進行（選關畫面時為 false）
+  function readSave() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      return d && d.version === 1 && cfg.LEVELS[d.level] ? d : null;
+    } catch (e) { return null; }
+  }
+  function saveGame() {
+    if (!inGame || game.isOver) return false;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(game.serialize())); return true; }
+    catch (e) { console.warn('存檔失敗', e); return false; }
+  }
+  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } }
+  function saveSummary(d) {
+    const lv = cfg.LEVELS[d.level], G = d.game;
+    const wave = G.waveActive ? `第 ${G.waveIndex} 波戰鬥中` : `準備第 ${G.waveIndex + 1} 波`;
+    const t = new Date(d.savedAt);
+    const when = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    return `第 ${d.level + 1} 關 ${lv.name}・${wave}・❤ ${G.lives}・💰 ${G.gold}（${when} 存檔）`;
+  }
+
+  function enterLevelUI() {
+    renderer.rebuild();
+    infoKey = ''; waveKey = '';
+    autoTimer = -1; paused = false;
+    renderer.selected = null; renderer.placing = null;
+    $('levelName').textContent = `第 ${game.levelIndex + 1} 關 ${game.lv.name}`;
+    $('overlay').classList.add('hidden');
+    inGame = true;
+  }
+
   function startLevel(i) {
     TDAudio.unlock();
     game.loadLevel(i);
-    renderer.rebuild();
-    infoKey = ''; waveKey = '';
-    autoTimer = -1; paused = false; $('btnPause').textContent = '⏸ 暫停';
-    $('levelName').textContent = `第 ${i + 1} 關 ${game.lv.name}`;
-    $('overlay').classList.add('hidden');
+    enterLevelUI();
     banner(`第 ${i + 1} 關<small>${game.lv.name}</small>`);
   }
 
+  function resumeSave() {
+    const d = readSave();
+    if (!d) { showMenu(); return; }
+    TDAudio.unlock();
+    try { game.restore(d); }
+    catch (e) { console.warn(e); clearSave(); banner('存檔損毀，無法讀取'); showMenu(); return; }
+    enterLevelUI();
+    banner(`繼續遊戲<small>第 ${game.levelIndex + 1} 關・第 ${game.waveIndex} 波</small>`);
+  }
+
   function showMenu() {
-    showOverlay('王國守衛戰', '怪物大軍正朝王國城堡前進！選擇關卡，建造防禦塔守住 15 波攻勢。<br>漏掉小怪扣 1 命，漏掉 Boss 扣 5 命。', [], false, true);
+    inGame = false;
+    const d = readSave();
+    const intro = '怪物大軍正朝王國城堡前進！選擇關卡，建造防禦塔守住 15 波攻勢。<br>漏掉小怪扣 1 命，漏掉 Boss 扣 5 命。';
+    if (d) {
+      showOverlay('王國守衛戰', intro + `<div class="save-box">💾 有未完成的進度：<b>${saveSummary(d)}</b><br><small>選擇新關卡會覆蓋這個存檔</small></div>`,
+        [['▶ 繼續遊戲', resumeSave, true], ['🗑 刪除存檔', () => { clearSave(); showMenu(); }]], false, true);
+    } else {
+      showOverlay('王國守衛戰', intro, [], false, true);
+    }
+  }
+
+  /* ---------- 暫停選單 ---------- */
+  function openPauseMenu() {
+    if (!inGame || game.isOver || !$('overlay').classList.contains('hidden')) return;
+    sfx('click');
+    const wave = game.waveActive ? `第 ${game.waveIndex} 波戰鬥中` : `準備第 ${game.waveIndex + 1} 波`;
+    showOverlay('⏸ 遊戲暫停', `第 ${game.levelIndex + 1} 關 ${game.lv.name}・${wave}<br>❤ ${game.lives}　💰 ${game.gold}　☠ ${game.kills}`, [
+      ['▶ 繼續遊戲', closePauseMenu, true],
+      ['💾 存檔並回到選單', () => {
+        if (saveGame()) { showMenu(); banner('已存檔！下次可從選單「繼續遊戲」'); }
+        else banner('存檔失敗（瀏覽器可能停用了儲存空間）');
+      }],
+      ['🔄 重新開始本關', () => { if (confirm('確定要重新開始這一關嗎？目前進度會消失。')) { clearSave(); startLevel(game.levelIndex); } }]
+    ], false, false, 'pause');
+  }
+  function closePauseMenu() {
+    if (overlayMode === 'pause') $('overlay').classList.add('hidden');
   }
 
   /* ---------- 操作 ---------- */
@@ -346,9 +435,8 @@
     $('btnSpeed').textContent = `速度 ${speed}x`;
   });
   function togglePause() {
-    paused = !paused;
-    $('btnPause').textContent = paused ? '▶ 繼續' : '⏸ 暫停';
-    if (paused) banner('暫停中');
+    if (overlayMode === 'pause' && !$('overlay').classList.contains('hidden')) closePauseMenu();
+    else openPauseMenu();
   }
   $('btnPause').addEventListener('click', togglePause);
   $('autoWave').addEventListener('change', e => {
@@ -394,9 +482,15 @@
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    // 選單 / 暫停畫面開著時，只接受 P 與 Esc
+    if (!$('overlay').classList.contains('hidden') && k !== 'p' && k !== 'escape') return;
     const type = Object.keys(cfg.TOWERS).find(t => cfg.TOWERS[t].key === k);
     if (type) selectPlacing(type);
-    else if (k === 'escape') { renderer.placing = null; renderer.selected = null; infoKey = ''; }
+    else if (k === 'escape') {
+      if (overlayMode === 'pause' && !$('overlay').classList.contains('hidden')) closePauseMenu();
+      else if (!renderer.placing && !renderer.selected) openPauseMenu();
+      renderer.placing = null; renderer.selected = null; infoKey = '';
+    }
     else if (k === ' ') { e.preventDefault(); startWave(); }
     else if (k === 'p') togglePause();
     else if (k === 'u') doUpgrade();
@@ -429,13 +523,18 @@
     requestAnimationFrame(frame);
   }
 
+  // 關閉分頁 / 切到背景時自動存檔，每 15 秒也自動存一次
+  window.addEventListener('pagehide', saveGame);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+  setInterval(() => { if ($('overlay').classList.contains('hidden')) saveGame(); }, 15000);
+
   loadImages().then(images => {
     renderer = new TDRender.Renderer(canvas, game, images);
     buildShop();
     $('levelName').textContent = `第 1 關 ${game.lv.name}`;
     showMenu();
     // 方便除錯 / 測試
-    window.TD = { game, renderer };
+    window.TD = { game, renderer, saveGame, readSave, resumeSave, openPauseMenu };
     requestAnimationFrame(frame);
   });
 })();

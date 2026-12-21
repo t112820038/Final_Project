@@ -321,6 +321,73 @@ var TDEngine = (function () {
       }
     }
 
+    /* ----- 存檔 / 讀檔 -----
+     * 存下整個戰局（包含戰鬥中的怪物、塔的狀態、出怪佇列、場地干擾），
+     * 只有飛行中的子彈與特效不存（讀檔後重新開火即可）。 */
+    serialize() {
+      const plain = (o, skip) => {
+        const r = {};
+        for (const [k, v] of Object.entries(o)) {
+          if (skip.includes(k) || typeof v === 'function') continue;
+          if (v === null || ['number', 'string', 'boolean'].includes(typeof v)) r[k] = v;
+        }
+        return r;
+      };
+      return {
+        version: 1,
+        savedAt: Date.now(),
+        level: this.levelIndex,
+        game: {
+          gold: this.gold, lives: this.lives, kills: this.kills, leaked: this.leaked,
+          waveIndex: this.waveIndex, waveActive: this.waveActive, state: this.state,
+          spawnQueue: this.spawnQueue.map(q => Object.assign({}, q)), spawnClock: this.spawnClock,
+          hazards: this.hazards.map(h => Object.assign({}, h)), hazardT: this.hazardT,
+          altPath: this.altPath, bloodWarn: this.bloodWarn, bloodT: this.bloodT,
+          active: this.active.slice(), time: this.time, nextId: this.nextId,
+          stats: Object.assign({}, this.stats)
+        },
+        towers: this.towers.map(t => plain(t, ['def', '_stats', '_statsLv', 'rune', 'fog'])),
+        enemies: this.enemies.filter(e => e.alive).map(e => Object.assign(plain(e, ['def', 'path', 'burnTower']),
+          { burnTowerId: e.burnTower ? e.burnTower.id : null }))
+      };
+    }
+
+    restore(data) {
+      if (!data || data.version !== 1 || !this.cfg.LEVELS[data.level]) throw new Error('存檔格式不正確');
+      this.loadLevel(data.level);
+      const G = data.game;
+      Object.assign(this, {
+        gold: G.gold, lives: G.lives, kills: G.kills, leaked: G.leaked,
+        waveIndex: G.waveIndex, waveActive: G.waveActive, state: G.state,
+        spawnQueue: G.spawnQueue, spawnClock: G.spawnClock, hazards: G.hazards, hazardT: G.hazardT,
+        altPath: G.altPath, bloodWarn: G.bloodWarn, bloodT: G.bloodT,
+        active: G.active, time: G.time, nextId: G.nextId, stats: G.stats
+      });
+      this.towers = data.towers.map(d => {
+        const def = this.cfg.TOWERS[d.type];
+        const t = new Tower(d.id, d.type, def, d.c, d.r, this.T);
+        Object.assign(t, d);
+        t.rune = this.runes.has(t.c + ',' + t.r);
+        t.fog = this.fog.has(t.c + ',' + t.r);
+        t._statsLv = -1;
+        return t;
+      });
+      const byId = new Map(this.towers.map(t => [t.id, t]));
+      this.enemies = data.enemies.map(d => {
+        const def = this.cfg.ENEMIES[d.type];
+        const pathIdx = this.paths[d.pathIdx] ? d.pathIdx : 0;
+        const e = new Enemy(d.id, d.type, def, 1, this.paths[pathIdx], pathIdx);
+        const { burnTowerId, ...rest } = d;
+        Object.assign(e, rest, { pathIdx });
+        e.burnTower = byId.get(burnTowerId) || null;
+        this.placeEnemy(e);
+        return e;
+      });
+      this.projectiles = []; this.fx = [];
+      this.emit({ type: 'restore' });
+      return this;
+    }
+
     /* ----- 主更新 ----- */
     update(dt) {
       if (this.isOver) return;
