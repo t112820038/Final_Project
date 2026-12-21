@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>像素 S 型塔防 - 第二階段完整版</title>
+    <title>像素 S 型塔防 - 完整版</title>
     <style>
         * {
             box-sizing: border-box;
@@ -97,8 +97,25 @@
         }
         canvas {
             display: block;
-            image-rendering: pixelated; /* 確保像素風格清晰銳利 */
+            image-rendering: pixelated;
             cursor: crosshair;
+        }
+
+        /* 基地扣血紅屏閃爍特效 */
+        #damage-flash {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            box-shadow: inset 0 0 80px 25px rgba(243, 139, 168, 0.85);
+            opacity: 0;
+            z-index: 5;
+        }
+        #damage-flash.flash {
+            animation: hitFlash 0.45s ease-out;
+        }
+        @keyframes hitFlash {
+            0%   { opacity: 1; }
+            100% { opacity: 0; }
         }
 
         /* 已選取防禦塔的升級/移除面板 */
@@ -208,6 +225,7 @@
 
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="500"></canvas>
+        <div id="damage-flash"></div>
         
         <div id="overlay">
             <h2 id="overlay-title">像素風 S 型塔防</h2>
@@ -216,7 +234,6 @@
         </div>
     </div>
 
-    <!-- 已選取防禦塔的升級與拆除面板 -->
     <div id="tower-panel">
         <div id="tower-info" style="color: #a5adcb;">點擊地圖上已建造的防禦塔，可進行「升級 (最高 Lv.3)」或「移除退費」。</div>
         <div class="panel-actions" id="tower-actions" style="display: none;">
@@ -245,7 +262,7 @@ const WAYPOINTS = [
 ];
 
 /**
- * 1. Web Audio API 8-bit 復古合成音效引擎 (免外部音檔)
+ * 1. Web Audio API 8-bit 復古合成音效引擎
  */
 class SoundManager {
     constructor() {
@@ -284,6 +301,10 @@ class SoundManager {
     }
     sell()    { this.playTone(520, 260, 0.12, 'triangle', 0.07); }
     coin()    { this.playTone(880, 1320, 0.08, 'sine', 0.04); }
+    damage() {
+        this.playTone(180, 65, 0.25, 'sawtooth', 0.14);
+        setTimeout(() => this.playTone(120, 50, 0.2, 'sawtooth', 0.1), 90);
+    }
     victory() {
         [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.playTone(f, f, 0.2, 'square', 0.08), i * 110));
     }
@@ -293,7 +314,7 @@ class SoundManager {
 }
 
 /**
- * 2. 像素風繪製輔助函數 (Pixel Art Renderer)
+ * 2. 像素風繪製輔助函數
  */
 function drawPixelMatrix(ctx, matrix, palette, x, y, pixelSize) {
     const w = matrix[0].length * pixelSize;
@@ -455,7 +476,6 @@ class GridSystem {
                 const x = c * CELL_SIZE;
                 const y = r * CELL_SIZE;
                 if (this.grid[r][c] === 1) {
-                    // 像素石磚道路
                     ctx.fillStyle = '#5b6078';
                     ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
                     ctx.fillStyle = '#494d64';
@@ -465,10 +485,8 @@ class GridSystem {
                     ctx.fillRect(x + 56, y + 60, 20, 12);
                     ctx.fillRect(x + 28, y + 72, 14, 10);
                 } else {
-                    // 像素草地地磚
                     ctx.fillStyle = (r + c) % 2 === 0 ? '#2e4c3b' : '#264032';
                     ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
-                    // 點綴小草 pixel
                     ctx.fillStyle = (r + c) % 2 === 0 ? '#3c634d' : '#325441';
                     ctx.fillRect(x + 18, y + 22, 6, 6);
                     ctx.fillRect(x + 24, y + 16, 6, 6);
@@ -476,7 +494,6 @@ class GridSystem {
                 }
             }
         }
-        // 路徑箭頭虛線
         ctx.save();
         ctx.strokeStyle = 'rgba(249, 226, 175, 0.25)';
         ctx.lineWidth = 4;
@@ -497,7 +514,7 @@ class GridSystem {
 }
 
 /**
- * 5. 爆炸特效 (像素方塊擴散)
+ * 5. 爆炸特效
  */
 class Explosion {
     constructor(x, y, maxRadius) {
@@ -603,7 +620,6 @@ class Tower {
     }
 
     draw(ctx, isSelected) {
-        // 像素木質底座
         ctx.fillStyle = isSelected ? '#f9e2af' : '#181825';
         ctx.fillRect(this.x - 30, this.y - 30, 60, 60);
         ctx.fillStyle = '#363a4f';
@@ -616,7 +632,6 @@ class Tower {
         };
         drawPixelMatrix(ctx, PIXEL_ART[this.type], palette, this.x, this.y, 6);
 
-        // 顯示等級星號
         ctx.fillStyle = '#f9e2af';
         ctx.font = 'bold 14px monospace';
         ctx.textAlign = 'center';
@@ -698,7 +713,6 @@ class Enemy {
             palette = { Y: '#f9e2af', R: this.type === 'boss2' ? '#c6a0f6' : '#ed8796', W: '#ffffff', K: '#11111b' };
         }
 
-        // 減速與中毒光暈底框
         if (this.slowTimer > 0) {
             ctx.fillStyle = 'rgba(116, 199, 236, 0.45)';
             ctx.fillRect(this.x - this.radius - 4, this.y - this.radius - 4, (this.radius + 4) * 2, (this.radius + 4) * 2);
@@ -711,7 +725,6 @@ class Enemy {
 
         drawPixelMatrix(ctx, sprite, palette, this.x, this.y, pixelSize);
 
-        // 血條
         const barW = this.isBoss ? 64 : 36;
         const barH = this.isBoss ? 7 : 5;
         const ratio = Math.max(0, this.hp / this.maxHp);
@@ -816,6 +829,14 @@ class Game {
         requestAnimationFrame((t) => this.loop(t));
     }
 
+    triggerDamageEffect() {
+        this.sound.damage();
+        const flashEl = document.getElementById('damage-flash');
+        flashEl.classList.remove('flash');
+        void flashEl.offsetWidth; // 強制重繪以重新觸發動畫
+        flashEl.classList.add('flash');
+    }
+
     toggleSpeed() {
         this.speedMultiplier = this.speedMultiplier === 1 ? 2 : 1;
         const btn = document.getElementById('speed-btn');
@@ -918,7 +939,6 @@ class Game {
             if (!this.isRunning || !this.hoverCell) return;
             const { row, col } = this.hoverCell;
 
-            // 如果點擊到已經存在的防禦塔 -> 選取它進行升級/移除
             const existing = this.towers.find(t => t.row === row && t.col === col);
             if (existing) {
                 this.selectedTower = existing;
@@ -928,7 +948,6 @@ class Game {
                 return;
             }
 
-            // 否則如果有選取卡牌且是空地 -> 建造新防禦塔
             if (this.selectedCard && this.gridSystem.canBuild(row, col) && this.gold >= this.selectedCard.cost) {
                 this.gold -= this.selectedCard.cost;
                 this.gridSystem.occupy(row, col);
@@ -993,6 +1012,7 @@ class Game {
             }
             if (enemy.update(dt)) {
                 this.lives -= enemy.baseDamage;
+                this.triggerDamageEffect();
                 return false;
             }
             return true;
@@ -1018,7 +1038,6 @@ class Game {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         this.gridSystem.draw(this.ctx);
 
-        // 建造預覽與射程
         if (this.isRunning && this.selectedCard && this.hoverCell) {
             const { row, col } = this.hoverCell;
             const canBuild = this.gridSystem.canBuild(row, col);
@@ -1035,7 +1054,6 @@ class Game {
             }
         }
 
-        // 已選取防禦塔的射程圈
         if (this.selectedTower && this.selectedTower.range > 0) {
             this.ctx.strokeStyle = 'rgba(249, 226, 175, 0.75)';
             this.ctx.fillStyle = 'rgba(249, 226, 175, 0.1)';
@@ -1078,7 +1096,7 @@ class Game {
         if (!this.isRunning) return;
         const dt = ((timestamp - this.lastTime) / 1000) * this.speedMultiplier;
         this.lastTime = timestamp;
-        this.update(Math.min(dt, 0.1)); // 避免切換分頁時 dt 過大
+        this.update(Math.min(dt, 0.1));
         this.draw();
         requestAnimationFrame((t) => this.loop(t));
     }
